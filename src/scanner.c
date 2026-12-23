@@ -734,12 +734,52 @@ LEX_FN(lex_case_of)
 const struct valid_tokens NO_LAYOUT_END_CTX =
     VALID_TOKENS(TO_VT_BIT(INHIBIT_LAYOUT_END) | TO_VT_BIT(LONG_STRING_QUOTE));
 
+// Find the indentation of the next code after a sequence of comment lines.
+// The skipped input is not consumed when the caller emits a layout token.
+_nonnull_(1) static indent_value peek_effective_indent(struct context* ctx)
+{
+  for (;;) {
+    for (;;) {
+      if (context_eof(ctx)) {
+        return 0;
+      }
+      uint32_t c = context_lookahead(ctx);
+      if (c == '\n' || c == '\r') {
+        break;
+      }
+      context_advance(ctx, true);
+    }
+
+    indent_value indent = 0;
+    for (;;) {
+      if (context_eof(ctx)) {
+        return 0;
+      }
+      uint32_t c = context_lookahead(ctx);
+      if (c == ' ') {
+        indent += (int)(indent != INVALID_INDENT_VALUE);
+        context_advance(ctx, true);
+      }
+      else if (c == '\n' || c == '\r') {
+        indent = 0;
+        context_advance(ctx, true);
+      }
+      else if (c == '#') {
+        break;
+      }
+      else {
+        return indent;
+      }
+    }
+  }
+}
+
 // This function is big by design.
 //
 // NOLINTNEXTLINE(*-cognitive-complexity)
 LEX_FN(lex_indent)
 {
-  if (context_lookahead(ctx) == '#' || ctx->state->layout_stack.len == 0) {
+  if (ctx->state->layout_stack.len == 0) {
     return false;
   }
 
@@ -749,6 +789,29 @@ LEX_FN(lex_indent)
   }
 
   indent_value current_layout = indent_vec_back(&ctx->state->layout_stack);
+
+  if (context_lookahead(ctx) == '#') {
+    // Comments are extras, so they would otherwise join this layout before
+    // the next code token gets a chance to end it. Only end the layout before
+    // an outdented comment when the following code is outdented as well.
+    if (current_indent < current_layout) {
+      indent_value effective_indent = peek_effective_indent(ctx);
+
+      if (valid_tokens_test(ctx->valid_tokens, LAYOUT_TERMINATOR)) {
+        return context_finish(ctx, LAYOUT_TERMINATOR);
+      }
+
+      if (valid_tokens_test(ctx->valid_tokens, LAYOUT_END) &&
+          effective_indent < current_layout &&
+          (!valid_tokens_any_valid(ctx->valid_tokens, NO_LAYOUT_END_CTX) ||
+           valid_tokens_is_error(ctx->valid_tokens) || context_eof(ctx)) &&
+          ctx->state->layout_stack.len > 1) {
+        indent_vec_pop(&ctx->state->layout_stack);
+        return context_finish(ctx, LAYOUT_END);
+      }
+    }
+    return false;
+  }
 
   if (valid_tokens_test(ctx->valid_tokens, LAYOUT_START)) {
     if (current_indent > current_layout) {
