@@ -108,3 +108,62 @@ Block doc is not ##[self-nesting]#, though
     (comment_content))
   (block_documentation_comment
     (comment_content)))
+
+================================================================================
+Comments outside indentation blocks
+================================================================================
+
+var
+  var1 = 5
+  # comment
+
+# comment about something else
+var var2 = 5
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (var_section
+    (variable_declaration
+      (symbol_declaration_list
+        (symbol_declaration
+          name: (identifier)))
+      value: (integer_literal))
+    (comment
+      (comment_content)))
+  (comment
+    (comment_content))
+  (var_section
+    (variable_declaration
+      (symbol_declaration_list
+        (symbol_declaration
+          name: (identifier)))
+      value: (integer_literal))))
+
+================================================================================
+Outdented comment within a continuing block
+================================================================================
+
+var
+  foo: int
+# comment
+  bar: int
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (var_section
+    (variable_declaration
+      (symbol_declaration_list
+        (symbol_declaration
+          name: (identifier)))
+      type: (type_expression
+        (identifier)))
+    (comment
+      (comment_content))
+    (variable_declaration
+      (symbol_declaration_list
+        (symbol_declaration
+          name: (identifier)))
+      type: (type_expression
+        (identifier)))))
